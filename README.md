@@ -60,3 +60,12 @@ DAG `oleksandr_popov_hw7_medal_counts`, файл [dags/hw7_medal_counts.py](dags
 - MySQL 8.0 у podman-контейнері, обидва контейнери в мережі `hw7net`.
 - Провайдер `apache-airflow-providers-mysql` 6.0.0, `mysql-connector-python`. Підключення `goit_mysql_db` задане змінною `AIRFLOW_CONN_GOIT_MYSQL_DB` з `client=mysql-connector-python`.
 - Джерело `olympic_dataset.athlete_event_results` — тимчасова таблиця з 3000 **синтетичних** рядків (по 750 на Bronze, Silver, Gold і NA). Реальний датасет курсу не використовувався, тому числа не еталонні.
+
+## GitHub Actions: перевірка та деплой DAG
+
+Файл [.github/workflows/deploy-dags.yml](.github/workflows/deploy-dags.yml) запускається на кожен push у `main`, що змінює `dags/`:
+
+1. **validate**: запускає [ci/check_dags.py](ci/check_dags.py) в образі `apache/airflow:2.10.5-python3.11`. Job падає, якщо DAG не імпортується або зникли очікувані DAG.
+2. **deploy**: копіює `dags/` на сервер Airflow через `rsync` по SSH. Job пропускається, поки не задано змінну репозиторію `AIRFLOW_DAGS_PATH`.
+
+Для деплою потрібні секрети `AIRFLOW_SSH_KEY`, `AIRFLOW_SSH_HOST`, `AIRFLOW_SSH_USER` і змінна `AIRFLOW_DAGS_PATH` (шлях до папки DAG на сервері).

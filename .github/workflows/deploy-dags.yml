@@ -1,0 +1,51 @@
+name: Deploy Airflow DAGs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "dags/**"
+      - "ci/**"
+      - ".github/workflows/deploy-dags.yml"
+  workflow_dispatch:
+
+jobs:
+  validate:
+    name: Check DAGs import in Airflow 2.10.5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Import DAGs with Airflow
+        run: |
+          docker run --rm \
+            -v "$PWD:/work:ro" \
+            -e AIRFLOW__CORE__LOAD_EXAMPLES=False \
+            apache/airflow:2.10.5-python3.11 \
+            python /work/ci/check_dags.py /work/dags oleksandr_popov_hw7_medal_counts
+
+  deploy:
+    name: Copy DAGs to Airflow host
+    needs: validate
+    # Runs only after the repo variable AIRFLOW_DAGS_PATH is set; otherwise the job is skipped.
+    if: github.event_name == 'push' && vars.AIRFLOW_DAGS_PATH != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.AIRFLOW_SSH_KEY }}
+          SSH_HOST: ${{ secrets.AIRFLOW_SSH_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
+
+      - name: Sync dags/ to Airflow
+        env:
+          SSH_USER: ${{ secrets.AIRFLOW_SSH_USER }}
+          SSH_HOST: ${{ secrets.AIRFLOW_SSH_HOST }}
+          DAGS_PATH: ${{ vars.AIRFLOW_DAGS_PATH }}
+        run: rsync -avz --checksum dags/ "$SSH_USER@$SSH_HOST:$DAGS_PATH/"
